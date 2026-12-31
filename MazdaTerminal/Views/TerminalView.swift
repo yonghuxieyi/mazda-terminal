@@ -301,23 +301,13 @@ struct SummonConfigView: View {
                      ? "已连接，断开后可改配置。"
                      : "填好后回首页点小慧贴纸，或在终端页点召唤行。")
             }
-            // 2.0 第 1 条保活开关；免批准 2.1 老板定默认开去开关：系统 Toggle 即时生效、整行可点
-            // （components/toggles.md）；状态文字不只靠颜色。
+            // 2.1 老板定：保活常开、免批准默认开，均去开关。
             Section {
-                Toggle(isOn: Binding(
-                    get: { relay.keepAliveEnabled },
-                    set: { relay.keepAliveEnabled = $0 })) {
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("后台保活")
-                        Text("切后台、来电话、锁屏召唤不断")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Text("后台保活常开，免批准默认开：切后台召唤不断，小慧命令直接执行不弹窗，操作记录全留痕。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             } header: {
                 Text("召唤行为")
-            } footer: {
-                Text("免批准默认开：小慧命令直接执行不弹窗，操作记录全留痕。")
             }
         }
         .navigationTitle("召唤小慧配置")

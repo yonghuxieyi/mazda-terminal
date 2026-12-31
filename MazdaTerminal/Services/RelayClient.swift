@@ -23,20 +23,6 @@ final class RelayClient: ObservableObject {
         didSet { isOperating = operatingCount > 0 }
     }
 
-    /// 后台保活开关（2.0 第 1 条）：默认开，召唤连接期间
-    /// 静音循环保活；拨关则切后台连接会被系统挂起。
-    @Published var keepAliveEnabled: Bool {
-        didSet {
-            UserDefaults.standard.set(keepAliveEnabled,
-                                      forKey: "relay.keepAlive")
-            if keepAliveEnabled, wantConnected {
-                KeepAlive.shared.start()
-            } else if !keepAliveEnabled {
-                KeepAlive.shared.stop()
-            }
-        }
-    }
-
     /// APP 内聊天（2.0 第 3 条）：终端页跟小慧说话，
     /// 经中转 event/chat_message 双向转发（中转本就转发
     /// event，不用改中转）。agent 侧同协议收发。
@@ -106,8 +92,6 @@ final class RelayClient: ObservableObject {
             ?? ""
         wantConnected = UserDefaults.standard
             .bool(forKey: "relay.wantConnected")
-        keepAliveEnabled = UserDefaults.standard
-            .object(forKey: "relay.keepAlive") as? Bool ?? true
         NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification,
             object: nil, queue: .main) { [weak self] _ in
@@ -157,7 +141,7 @@ final class RelayClient: ObservableObject {
             return
         }
         statusText = "连接中…"
-        if keepAliveEnabled { KeepAlive.shared.start() }
+        KeepAlive.shared.start() // 2.1 老板定保活常开去开关
         startHeartbeat()
         let t = URLSession.shared.webSocketTask(with: url)
         task = t
