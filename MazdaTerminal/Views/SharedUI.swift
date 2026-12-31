@@ -113,6 +113,19 @@ func chineseCommandName(_ raw: String) -> String {
     case "terminal.exec": return "执行命令"
     case "files.delete": return "删文件"
     case "config.factory_reset": return "恢复出厂"
+    case "console.status": return "查状态"
+    case "console.log": return "拉日志"
+    case "console.screenshot", "screenshot.get": return "截车机屏"
+    case "console.action", "console.action.dangerous": return "执行车机动作"
+    case "console.exec": return "执行命令"
+    case "console.upload": return "上传文件到车机"
+    case "console.reboot": return "重启车机"
+    case "carplay.config": return "改投屏界面"
+    case "video.play": return "在车机播放视频"
+    case "video.stop": return "停止车机视频"
+    case "files.write.dangerous": return "写车机系统文件"
+    case "hotspot.config": return "改车机热点"
+    case "mode.wired": return "关热点切有线"
     default: return raw
     }
 }

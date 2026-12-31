@@ -71,6 +71,55 @@ struct RootTabView: View {
         } message: {
             Text(state.lastError ?? "")
         }
+        // 批准弹窗（1.9 第 5 条）：苹果标准系统 alert，不自绘卡。
+        // 出处 apple_hig references/apple-hig-components.md
+        // components/alerts.md：居中模态立即决定、标题简短、
+        // 按钮 1–2 个动词化、破坏性按钮不设默认；二元确认用
+        // alert 不用动作表（components/action-sheets.md）。R22。
+        // 中文标题+后果一句话，英文命令名只小字附末尾；危险级
+        // 批准按钮 destructive 红色。挂根视图，任意页都弹；
+        // 多条排队逐个批。未真机验。
+        .alert(approvalTitle, isPresented: approvalPresented,
+               presenting: state.approvals.first) { approval in
+            if approval.isDangerous {
+                Button("批准执行", role: .destructive) {
+                    RelayClient.shared.decideApproval(approval,
+                                                      approved: true)
+                }
+            } else {
+                Button("批准") {
+                    RelayClient.shared.decideApproval(approval,
+                                                      approved: true)
+                }
+            }
+            Button("拒绝", role: .cancel) {
+                RelayClient.shared.decideApproval(approval,
+                                                  approved: false)
+            }
+        } message: { approval in
+            Text(approvalMessage(approval))
+        }
+    }
+
+    private var approvalTitle: String {
+        state.approvals.first?.chineseTitle ?? "小慧请求批准"
+    }
+
+    private var approvalPresented: Binding<Bool> {
+        // 只由批准/拒绝/超时移除队列来关弹窗；系统置 false
+        // 不当作决定，防请求无声消失。
+        Binding(get: { !state.approvals.isEmpty }, set: { _ in })
+    }
+
+    private func approvalMessage(_ approval: ApprovalRequest) -> String {
+        var lines: [String] = []
+        if !approval.detail.isEmpty { lines.append(approval.detail) }
+        if !approval.reason.isEmpty { lines.append("理由：\(approval.reason)") }
+        if !approval.paramsSummary.isEmpty {
+            lines.append(approval.paramsSummary)
+        }
+        lines.append("（\(approval.title)）")
+        return lines.joined(separator: "\n")
     }
 
     private var errorPresented: Binding<Bool> {

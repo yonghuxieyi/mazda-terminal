@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// 终端页：命令输入+输出（15 秒超时）、小慧连接状态、
-/// 操作记录、待批准卡（批准/拒绝）。
+/// 终端页：命令输入+输出（15 秒超时）、小慧连接状态、操作记录。
+/// 待批准走根视图苹果标准系统弹窗（1.9），本页不自绘批准卡。
 struct TerminalView: View {
     @EnvironmentObject private var state: AppState
 
@@ -35,28 +35,6 @@ struct TerminalView: View {
                 // 实时日志与诊断页同款共享组件，放召唤小慧正下方（1.4）；
                 // 1.7 进页面/选源自动拉、下拉刷新、最近 100 行
                 LogSection(store: logStore)
-
-                if !state.approvals.isEmpty {
-                    Section("待批准") {
-                        ForEach(state.approvals) { approval in
-                            VStack(alignment: .leading, spacing: Space.s) {
-                                Text(chineseCommandName(approval.title)).font(.headline)
-                                Text(approval.detail)
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                Button { decide(approval, true) } label: {
-                                    CenteredActionLabel(title: "批准")
-                                }
-                                Button(role: .destructive) {
-                                    decide(approval, false)
-                                } label: {
-                                    CenteredActionLabel(title: "拒绝",
-                                                        destructive: true)
-                                }
-                            }
-                            .padding(.vertical, Space.xs)
-                        }
-                    }
-                }
 
                 // 终端（老板 2026-12-31 定）：输入框苹果标准样式、
                 // 执行为 prominent 真按钮（buttons.md 主按钮 filled，
@@ -165,17 +143,6 @@ struct TerminalView: View {
         }
     }
 
-    private func decide(_ approval: ApprovalRequest, _ approved: Bool) {
-        // 待批准来自小慧桥通道；
-        // 此处只记本地决定，不向车机发请求。
-        RelayClient.shared.sendApprovalDecision(
-            replyTo: approval.id, approved: approved)
-        OperationLog.append(title: approval.title,
-                            detail: approved ? "已批准（本地记录）"
-                                             : "已拒绝（本地记录）")
-        state.approvals.removeAll { $0.id == approval.id }
-        Task { await state.loadTerminalLists() }
-    }
 }
 
 /// 召唤小慧配置中心（1.6 清单 5）：入口在控制页，只配中转

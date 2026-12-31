@@ -116,9 +116,12 @@ struct ConsoleAPI {
 
     /// 发送请求。GET（幂等）连接失败自动重试共 3 次、间隔递增，
     /// 覆盖刚连热点/投屏切换的短暂不可达；POST 不重试，防动作重复执行。
-    private func send(_ req: URLRequest) async throws -> Data {
+    /// attemptsOverride 给定时探活走短超时只试一次（1.9 第 6 条），
+    /// 熄火后尽快判未知，不被重试拖住。
+    private func send(_ req: URLRequest,
+                      attemptsOverride: Int? = nil) async throws -> Data {
         let isGET = (req.httpMethod ?? "GET") == "GET"
-        let attempts = isGET ? 3 : 1
+        let attempts = attemptsOverride ?? (isGET ? 3 : 1)
         var lastError: Error?
         for attempt in 0..<attempts {
             if attempt > 0 {
@@ -188,11 +191,14 @@ struct ConsoleAPI {
         var skip_popups: Int?
     }
 
-    func fetchStatus() async throws -> VehicleSnapshot {
+    /// timeout/attempts 默认手动刷新口径（8 秒、GET 重试 3 次）；
+    /// 定时探活传短超时 2.5 秒、只试 1 次（AppState.probeConsole）。
+    func fetchStatus(timeout: TimeInterval = 8,
+                     attempts: Int? = nil) async throws -> VehicleSnapshot {
         var req = URLRequest(url: ConsoleConfig.baseURL
             .appendingPathComponent("api/status"))
-        req.timeoutInterval = 8
-        let data = try await send(req)
+        req.timeoutInterval = timeout
+        let data = try await send(req, attemptsOverride: attempts)
         let dto: StatusDTO
         do {
             dto = try JSONDecoder().decode(StatusDTO.self, from: data)
@@ -240,6 +246,21 @@ struct ConsoleAPI {
             xiaohuiConnected: nil, // 小慧桥为 APP 侧通道（C8），不在控制台接口内
             watchdogState: nil, // status 无看门狗项，AppState.refresh 经 exec 补
             capturedAt: Date())
+    }
+
+    /// 原始状态字典（1.9 召唤直操桥用）：回真字段给小慧，
+    /// 密码字段当场剔除，永不上行、不落盘、不打日志。
+    func fetchStatusRaw() async throws -> [String: Any] {
+        var req = URLRequest(url: ConsoleConfig.baseURL
+            .appendingPathComponent("api/status"))
+        req.timeoutInterval = 8
+        let data = try await send(req)
+        guard var obj = (try? JSONSerialization.jsonObject(with: data))
+                as? [String: Any] else {
+            throw ConsoleError.decode("状态接口返回不是 JSON 对象")
+        }
+        obj.removeValue(forKey: "pass")
+        return obj
     }
 
     /// 热点现行配置（1.7）：打开热点页预填名称/密码/信道。
@@ -310,6 +331,27 @@ struct ConsoleAPI {
             throw ConsoleError.server(text)
         }
         return text
+    }
+
+    /// 全部 18 个动作名（1.9 直操桥校验用，与 ConsoleAction 一一对应）。
+    static let allActionNames: [String] = [
+        "mode_wireless", "mode_wired", "wifi_save", "carplay_cfg",
+        "hud_on", "hud_off", "hud_test",
+        "popups_skip_on", "popups_skip_off",
+        "adb_on", "adb_off", "ssh_on", "ssh_off",
+        "telnet_on", "telnet_off", "reboot",
+        "camera_open", "camera_close",
+    ]
+
+    /// 按动作名执行（1.9 直操桥）：只认 18 动作白名单，
+    /// 白名单外直接拒绝，不拼任意动作名上车。
+    @discardableResult
+    func actionRaw(_ name: String,
+                   params: [String: String] = [:]) async throws -> String {
+        guard let action = ConsoleAction(rawValue: name) else {
+            throw ConsoleError.server("动作不在白名单：\(name)")
+        }
+        return try await self.action(action, params: params)
     }
 
     private static func formEncode(_ s: String) -> String {
@@ -492,14 +534,18 @@ enum OperationLog {
         guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
         return (try? JSONDecoder().decode([OperationRecord].self, from: data)) ?? []
     }
-    static func append(title: String, detail: String) {
+    static func append(title: String, detail: String,
+                       state: String = "已完成") {
         var records = load()
         let f = DateFormatter()
         f.dateFormat = "M月d日 HH:mm"
+        // 记录只留短摘要（1.9）：长结果截断，密码类参数由调用方脱敏
+        let shortDetail = detail.count > 200
+            ? String(detail.prefix(200)) + "…" : detail
         records.insert(OperationRecord(id: UUID().uuidString, title: title,
-                                       detail: detail,
+                                       detail: shortDetail,
                                        timeText: f.string(from: Date()),
-                                       state: "已完成"), at: 0)
+                                       state: state), at: 0)
         records = Array(records.prefix(100))
         if let data = try? JSONEncoder().encode(records) {
             UserDefaults.standard.set(data, forKey: key)

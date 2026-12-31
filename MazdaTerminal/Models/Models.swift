@@ -111,8 +111,23 @@ struct OperationRecord: Identifiable, Codable, Equatable {
     var state: String // APP 本地记录状态：已完成 / 已批准 / 已拒绝
 }
 
+/// 待批准请求（1.9）：系统弹窗展示中文标题+后果一句，
+/// 英文命令名只小字附在消息末尾。paramsSummary 已脱敏
+/// （密码/文件内容不进弹窗、不进操作记录）。
 struct ApprovalRequest: Identifiable, Codable, Equatable {
     var id: String
-    var title: String
-    var detail: String
+    var title: String          // 英文命令名（小字附注用）
+    var detail: String         // 后果一句话（弹窗消息主体）
+    var reason: String = ""    // 小慧给的理由，可空
+    var risk: String = "mutating" // mutating / dangerous
+    var paramsSummary: String = ""
+    var expiresAt: Date? = nil
+
+    var isDangerous: Bool { risk == "dangerous" }
+    /// 弹窗中文标题：动词短语，不露英文命令名
+    /// （apple-hig-components.md components/alerts.md：
+    /// 标题简短、按钮动词化，R22）。
+    var chineseTitle: String {
+        "小慧想" + chineseCommandName(title)
+    }
 }

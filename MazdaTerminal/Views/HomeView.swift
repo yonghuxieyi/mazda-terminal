@@ -43,9 +43,27 @@ import UIKit
 /// - 背景满出血、文本交互留安全区+16pt 边距（apple-hig-foundations.md
 ///   foundations/layout.md，R06/R17）；液态玻璃只进控件层
 ///   （foundations/liquid-glass.md，R14）。未真机验，标未验（R28）。
+/// - 1.9 第 6 条（老板熄火进屋实证：四卡全绿、运行/内存冻结、
+///   「上次状态 刚刚」不走字）：首页前台每 12 秒探活控制台
+///   （短超时 2.5 秒只试一次，AppState.probeConsole），失败即
+///   四卡转橙未知、5G 转灰、运行/内存标「上次」、顶部按真实
+///   距上次成功时长走字；回前台立即探一次。缓存绝不冒充实时。
+///   出处 apple_hig references/apple-hig-patterns-inputs.md
+///   patterns/feedback.md（状态可见、失败给原因、不用颜色单独
+///   传达配文字）与 patterns/loading.md（超时与状态文案、
+///   不无限加载），R09/R22/R23；橙色取系统橙语义
+///   （apple-hig-foundations.md foundations/color.md
+///   systemOrange）。未真机验（R28）。
 struct HomeView: View {
     @EnvironmentObject private var state: AppState
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var relay = RelayClient.shared
+    /// 文案走字时钟（1.9 第 6 条）：每 5 秒刷新「上次状态 X 前」
+    /// 与新鲜度判定，不靠探活成败才更新文字。
+    @State private var now = Date()
+
+    /// 状态新鲜才当实时显示（探活在线且距上次成功 ≤30 秒）。
+    private var statusFresh: Bool { state.isStatusFresh(now: now) }
     /// 车灯亮灭（1.8）：连上闪两下后常亮，断开熄。
     @State private var headlightOn = false
     @State private var headlightTask: Task<Void, Never>?
@@ -87,12 +105,42 @@ struct HomeView: View {
         .onChange(of: relay.connected) { _, connected in
             if connected { greetConnected() } else { calmDisconnected() }
         }
+        // 定时探活（1.9 第 6 条）：进首页先探一次，之后前台
+        // 每 12 秒探一次；切后台暂停探活（省电、不在后台
+        // 误判），回前台由下方 scenePhase 立即补探一次。
+        .task {
+            await state.probeConsole()
+            while !Task.isCancelled {
+                try? await Task.sleep(
+                    nanoseconds: UInt64(AppState.probeInterval
+                                        * 1_000_000_000))
+                if Task.isCancelled { break }
+                // 读实时应用状态判前台（闭包里捕获的 scenePhase
+                // 是任务启动时的快照，不随切后台更新）
+                if UIApplication.shared.applicationState == .active {
+                    await state.probeConsole()
+                }
+            }
+        }
+        // 文案走字：每 5 秒推进 now，「X 分钟前」与过期转橙
+        // 不等下一次探活结果。
+        .task {
+            while !Task.isCancelled {
+                now = Date()
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                now = Date()
+                Task { await state.probeConsole() }
+            }
+        }
     }
 
-    /// 整页车图作底（竖版、车头向右、车在上半到中部）。1.8 背景
-    /// 重染深海军蓝近黑渐变（原中间亮蓝与车身星际蓝同色糊在一起，
-    /// 老板 19:36 指出），车身星际蓝原像素保留、车跳出来；小马自达
-    /// 标志满屏平铺 APP 层叠加：白色低透明度往下渐显，深底上可读。
+    /// 整页车图作底（竖版、车头向右、车在上半到中部）。1.9 车图
+    /// 竖向渐变：顶部深海军蓝、中间灰蓝、底部近白，海鸥翼水印
+    /// 已烘进图里（老板逐版定稿），APP 层不再叠平铺水印防双层。
     /// 背景满出血、内容留安全区（foundations/layout.md，R06）。
     private var pageBackdrop: some View {
         GeometryReader { geo in
@@ -107,41 +155,11 @@ struct HomeView: View {
                     .offset(y: -geo.size.height * 0.05)
                     .clipped()
                 headlightGlow(size: geo.size)
-                smallMarkPattern(size: geo.size)
             }
             .clipped()
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
-    }
-
-    /// 小标志平铺：约 56×50pt 网格、隔行错位，白色透明度
-    /// 0.04→0.10 往下渐显（1.8 深海军蓝底，深蓝标志已看不见）。
-    private func smallMarkPattern(size: CGSize) -> some View {
-        let stepX: CGFloat = 56
-        let stepY: CGFloat = 50
-        let cols = Int(size.width / stepX) + 2
-        let rows = Int(size.height / stepY) + 2
-        return ZStack {
-            ForEach(0..<rows, id: \.self) { row in
-                ForEach(0..<cols, id: \.self) { col in
-                    let x = CGFloat(col) * stepX
-                        + (row % 2 == 0 ? 0 : stepX / 2)
-                    let y = CGFloat(row) * stepY
-                    let t = min(max(y / max(size.height, 1), 0), 1)
-                    Image("MazdaMark")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 22)
-                        .foregroundStyle(markColor(t: t))
-                        .position(x: x, y: y)
-                }
-            }
-        }
-    }
-
-    private func markColor(t: CGFloat) -> Color {
-        Color.white.opacity(0.04 + 0.06 * t)
     }
 
     // MARK: - 车灯（1.8 老板 19:39 定）
@@ -267,7 +285,9 @@ struct HomeView: View {
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(1)
             Spacer(minLength: Space.s)
-            SignalBadge(online: state.isOnline,
+            // 5G 标志同步探活结果（1.9 第 6 条）：新鲜才绿，
+            // 探活失败/过期转灰，不拿缓存信道冒充在线。
+            SignalBadge(online: statusFresh,
                         channelText: state.snapshot.hotspotChannel)
         }
     }
@@ -291,19 +311,21 @@ struct HomeView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// 真实距上次成功时长（1.9 第 6 条）：「刚刚」只在新鲜度
+    /// 窗口内成立，之后随 now 走字为 X 分钟前/X 小时前，
+    /// 不再写死「刚刚」冻结。
     private var lastStatusText: String {
-        if state.isOnline { return "上次状态 刚刚" }
-        if let date = state.snapshot.capturedAt {
-            let f = DateFormatter()
-            f.dateFormat = "M月d日 HH:mm"
-            return "上次状态 \(f.string(from: date))"
-        }
-        return "上次状态 未知"
+        "上次状态 \(state.lastStatusAgeText(now: now))"
     }
 
 
     // MARK: - 召唤小慧贴纸（1.5 清单 4/10）
 
+    /// 两路在线态各表一路、都不拿缓存冒充（1.9 第 6 条）：
+    /// 贴纸绿/灰=召唤通道（中转）实际连接态，车熄火后经
+    /// 流量仍可连通召唤，故不随车机探活变灰——否则点贴纸
+    /// 的连/断动作与显示会对不上；5G 标志与服务四卡=
+    /// 车机控制台探活态，探活失败即灰/橙未知。
     private var summonRow: some View {
         HStack {
             Spacer(minLength: 0)
@@ -368,11 +390,13 @@ struct HomeView: View {
             HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Text("服务状态")
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    // 1.9 新车图底部近白：标题改深海军蓝保对比
+                    // （foundations/color.md 正文 4.5:1，未真机验）
+                    .foregroundStyle(Color(red: 0.04, green: 0.10, blue: 0.22))
                 Spacer(minLength: Space.s)
                 Text(runtimeText)
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(Color(red: 0.04, green: 0.10, blue: 0.22).opacity(0.72))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -394,12 +418,23 @@ struct HomeView: View {
     private var runtimeText: String {
         let up = state.snapshot.uptimeText ?? "未知"
         let mem = state.snapshot.freeMemoryMB.map { "\($0) MB" } ?? "未知"
-        return "运行 \(up) · 可用内存 \(mem)"
+        // 过期标「上次」（1.9 第 6 条）：旧运行/内存数不冻结
+        // 冒充实时；探活成功整份快照换新后自动去标。
+        return statusFresh
+            ? "运行 \(up) · 可用内存 \(mem)"
+            : "上次：运行 \(up) · 可用内存 \(mem)"
     }
 
-    /// 离线时不拿缓存状态冒充：统一未知（黄），与右上角灰标志一致。
+    /// 服务状态语义定清（1.9 第 6 条）：
+    /// - 绿=探活连得上且服务在运行；
+    /// - 灰=连得上但服务明确停止（状态接口回 0）；
+    /// - 橙=未知：连不上控制台/探活超时/状态过期，此时
+    ///   服务到底停没停不知道，绝不冒充停止的灰，
+    ///   更不拿缓存的绿冒充实时。
+    /// 颜色之外卡面文字与无障碍标签同步（运行/未开启/未知），
+    /// 不只靠颜色传达（R09，patterns/feedback.md）。
     private func effective(_ s: ServiceState) -> ServiceState {
-        state.isOnline ? s : .unknown
+        statusFresh ? s : .unknown
     }
 
     private func serviceState(_ id: String) -> ServiceState {
@@ -436,7 +471,8 @@ struct HomeView: View {
         // 1.8 深海军蓝底上提亮保对比度（未真机验）
         case .running: return Color(red: 0.30, green: 0.92, blue: 0.52)
         case .stopped: return Color(red: 0.68, green: 0.75, blue: 0.88)
-        case .unknown: return Color(red: 1.0, green: 0.74, blue: 0.28)
+        // 未知=橙（系统橙语义，深底提亮保对比，未真机验）
+        case .unknown: return Color(red: 1.0, green: 0.60, blue: 0.22)
         }
     }
 }
