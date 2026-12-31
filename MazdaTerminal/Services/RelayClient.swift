@@ -16,6 +16,71 @@ final class RelayClient: ObservableObject {
 
     @Published var connected = false
     @Published var statusText = "未连接"
+    /// 操作中（2.0 第 4 条）：有命令正在执行时为真，
+    /// 终端召唤行遛狗动画靠它跑起来。
+    @Published private(set) var isOperating = false
+    private var operatingCount = 0 {
+        didSet { isOperating = operatingCount > 0 }
+    }
+
+    /// 免批准（2.0 第 2 条，老板定）：召唤配置里拨开后，
+    /// 改动/危险命令不再弹批准窗、直接批准执行；默认关、
+    /// 落盘，操作记录照样全留痕。出处 apple_hig
+    /// references/apple-hig-components.md components/toggles.md
+    /// （二元即时生效用系统开关、整行可点、状态不只靠颜色）。
+    @Published var noApproval: Bool {
+        didSet {
+            UserDefaults.standard.set(noApproval,
+                                      forKey: "relay.noApproval")
+        }
+    }
+
+    /// 后台保活开关（2.0 第 1 条）：默认开，召唤连接期间
+    /// 静音循环保活；拨关则切后台连接会被系统挂起。
+    @Published var keepAliveEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(keepAliveEnabled,
+                                      forKey: "relay.keepAlive")
+            if keepAliveEnabled, wantConnected {
+                KeepAlive.shared.start()
+            } else if !keepAliveEnabled {
+                KeepAlive.shared.stop()
+            }
+        }
+    }
+
+    /// APP 内聊天（2.0 第 3 条）：终端页跟小慧说话，
+    /// 经中转 event/chat_message 双向转发（中转本就转发
+    /// event，不用改中转）。agent 侧同协议收发。
+    struct ChatMessage: Identifiable, Equatable {
+        var id: String
+        var fromXiaohui: Bool
+        var text: String
+        var timeText: String
+    }
+    @Published var chatMessages: [ChatMessage] = []
+
+    func sendChat(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        send(type: "event", payload: [
+            "kind": "chat_message",
+            "data": ["text": String(trimmed.prefix(2000)),
+                     "from": "app"],
+        ])
+        chatMessages.append(ChatMessage(
+            id: UUID().uuidString, fromXiaohui: false,
+            text: trimmed, timeText: Self.clockText()))
+        if chatMessages.count > 100 {
+            chatMessages.removeFirst(chatMessages.count - 100)
+        }
+    }
+
+    private static func clockText() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: Date())
+    }
 
     /// 本机批准记录（1.9）：请求 id → 过期时间。改动/危险命令
     /// 到达执行入口时必须对上这条记录才执行，中转单方面转发
@@ -53,6 +118,9 @@ final class RelayClient: ObservableObject {
             ?? ""
         wantConnected = UserDefaults.standard
             .bool(forKey: "relay.wantConnected")
+        noApproval = UserDefaults.standard.bool(forKey: "relay.noApproval")
+        keepAliveEnabled = UserDefaults.standard
+            .object(forKey: "relay.keepAlive") as? Bool ?? true
         NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification,
             object: nil, queue: .main) { [weak self] _ in
@@ -102,6 +170,8 @@ final class RelayClient: ObservableObject {
             return
         }
         statusText = "连接中…"
+        if keepAliveEnabled { KeepAlive.shared.start() }
+        startHeartbeat()
         let t = URLSession.shared.webSocketTask(with: url)
         task = t
         t.resume()
@@ -115,6 +185,9 @@ final class RelayClient: ObservableObject {
 
     func disconnect() {
         wantConnected = false
+        KeepAlive.shared.stop()
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = nil
         send(type: "event", payload: ["kind": "kill_switch", "data": [:]])
         task?.cancel(with: .goingAway, reason: nil)
         task = nil
@@ -147,6 +220,42 @@ final class RelayClient: ObservableObject {
         appState?.operations = OperationLog.load()
     }
 
+    /// 心跳+后台重连（2.0 第 1 条）：保活让进程在后台活着，
+    /// 每 20 秒 ping 中转验活；连接被掐（来电话/网络切换）
+    /// 时 receive 失败走 scheduleReconnect 自动重连，
+    /// 不等老板切回前台。
+    private var heartbeatTimer: Timer?
+    private var reconnectScheduled = false
+
+    private func startHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(
+            withTimeInterval: 20, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.wantConnected else { return }
+                if self.connected {
+                    self.send(type: "event",
+                              payload: ["kind": "ping", "data": [:]])
+                } else {
+                    self.scheduleReconnect()
+                }
+            }
+        }
+    }
+
+    private func scheduleReconnect() {
+        guard wantConnected, !reconnectScheduled,
+              !relayURL.trimmingCharacters(in: .whitespaces).isEmpty,
+              !pairingCode.isEmpty else { return }
+        reconnectScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self else { return }
+            self.reconnectScheduled = false
+            if self.wantConnected, !self.connected { self.connect() }
+        }
+    }
+
     private func send(type: String, payload: [String: Any]) {
         seq += 1
         var env: [String: Any] = [
@@ -171,6 +280,8 @@ final class RelayClient: ObservableObject {
                     self.connected = false
                     self.statusText = "连接断开"
                     self.appState?.snapshot.xiaohuiConnected = false
+                    // 后台被掐也自动重连（2.0 第 1 条）
+                    self.scheduleReconnect()
                 case .success(let message):
                     if case .string(let text) = message {
                         await self.handle(text)
@@ -198,6 +309,19 @@ final class RelayClient: ObservableObject {
                 OperationLog.append(title: "召唤小慧", detail: "中转已连接")
             } else if kind == "session_ended" || kind == "kill_switch" {
                 disconnect()
+            } else if kind == "chat_message" {
+                let data = payload["data"] as? [String: Any] ?? [:]
+                let text = (data["text"] as? String)
+                    ?? (payload["text"] as? String) ?? ""
+                if !text.isEmpty {
+                    chatMessages.append(ChatMessage(
+                        id: env["id"] as? String ?? UUID().uuidString,
+                        fromXiaohui: true, text: text,
+                        timeText: Self.clockText()))
+                    if chatMessages.count > 100 {
+                        chatMessages.removeFirst(chatMessages.count - 100)
+                    }
+                }
             }
         case "approval":
             if payload["kind"] as? String == "approval_request",
@@ -223,6 +347,17 @@ final class RelayClient: ObservableObject {
                     expiresAt: expiresAt)
                 guard appState?.approvals.contains(where: { $0.id == replyTo })
                         != true else { break }
+                // 免批准（2.0 第 2 条）：拨开直接批准执行不弹窗，
+                // 记录留痕标明免批准，老板事后可查。
+                if noApproval {
+                    OperationLog.append(
+                        title: command,
+                        detail: "免批准直接执行 "
+                            + request.paramsSummary,
+                        state: "免批准")
+                    decideApproval(request, approved: true)
+                    break
+                }
                 appState?.approvals.append(request)
                 OperationLog.append(title: command,
                                     detail: "待批准 " + request.paramsSummary,
@@ -287,6 +422,8 @@ final class RelayClient: ObservableObject {
                 return
             }
         }
+        operatingCount += 1
+        defer { operatingCount -= 1 }
         do {
             let outcome = try await execute(command: command,
                                             params: params, api: api)

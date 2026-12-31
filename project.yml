@@ -24,8 +24,8 @@ targets:
         # bundle id 占位，待定；公开仓不写任何个人信息
         PRODUCT_BUNDLE_IDENTIFIER: com.example.mazdaterminal
         PRODUCT_NAME: MazdaTerminal
-        MARKETING_VERSION: "1.9"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "2.0"
+        CURRENT_PROJECT_VERSION: "15"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
@@ -49,3 +49,7 @@ targets:
               NSExceptionAllowsInsecureHTTPLoads: true
               NSIncludesSubdomains: false
         NSLocalNetworkUsageDescription: 连接车机热点上的控制台，查看状态并控制车机。
+        # 后台保活（2.0 第 1 条）：召唤连接切后台/来电话/锁屏不断，
+        # 静音循环播放保活，开关在召唤配置。未真机验。
+        UIBackgroundModes:
+          - audio

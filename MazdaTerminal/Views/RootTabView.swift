@@ -8,7 +8,7 @@ enum AppTab: Int, CaseIterable {
         case .diagnostics: return "诊断"
         case .home: return "首页"
         case .upgrade: return "升级"
-        case .terminal: return "终端"
+        case .terminal: return "小慧" // 2.0 第 7 条老板定：页签名字改小慧
         }
     }
     var symbol: String {
@@ -62,8 +62,30 @@ struct RootTabView: View {
                                  systemImage: AppTab.upgrade.symbol) }
                 .tag(AppTab.upgrade)
             TerminalView()
-                .tabItem { Label(AppTab.terminal.title,
-                                 systemImage: AppTab.terminal.symbol) }
+                .tabItem {
+                    // 2.0 第 7 条（老板定）：终端页签图标改小慧
+                    // 头像，名字改「小慧」；选中态绿圈描边+略放大，
+                    // 未选轻灰。出处 apple_hig foundations/
+                    // icons.md（图标表意一致）与 color.md
+                    // （状态不只靠颜色，配描边形状）。未真机验。
+                    Label {
+                        Text(AppTab.terminal.title)
+                    } icon: {
+                        Image("XiaohuiSticker")
+                            .renderingMode(.original)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: selected == .terminal ? 30 : 26,
+                                   height: selected == .terminal ? 30 : 26)
+                            .clipShape(Circle())
+                            .saturation(selected == .terminal ? 1.05 : 0.72)
+                            .overlay(Circle().stroke(
+                                selected == .terminal
+                                    ? Color.green
+                                    : Color.secondary.opacity(0.4),
+                                lineWidth: selected == .terminal ? 2 : 1))
+                    }
+                }
                 .tag(AppTab.terminal)
         }
         .alert("连不上车机", isPresented: errorPresented) {
