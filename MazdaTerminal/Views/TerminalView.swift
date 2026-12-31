@@ -49,7 +49,7 @@ struct TerminalView: View {
                         HStack {
                             Text("小慧操作记录")
                                 .font(.headline)
-                            if relay.noApproval {
+                            if true {
                                 Text("免批准")
                                     .font(.caption2)
                                     .padding(.horizontal, 6)
@@ -301,7 +301,7 @@ struct SummonConfigView: View {
                      ? "已连接，断开后可改配置。"
                      : "填好后回首页点小慧贴纸，或在终端页点召唤行。")
             }
-            // 2.0 第 1/2 条开关：系统 Toggle 即时生效、整行可点
+            // 2.0 第 1 条保活开关；免批准 2.1 老板定默认开去开关：系统 Toggle 即时生效、整行可点
             // （components/toggles.md）；状态文字不只靠颜色。
             Section {
                 Toggle(isOn: Binding(
@@ -314,22 +314,10 @@ struct SummonConfigView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Toggle(isOn: Binding(
-                    get: { relay.noApproval },
-                    set: { relay.noApproval = $0 })) {
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("免批准")
-                        Text("拨开后小慧改动/危险命令不弹窗直接执行，记录全留痕")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
             } header: {
                 Text("召唤行为")
             } footer: {
-                Text(relay.noApproval
-                     ? "免批准已开：拿到配对码的人能直接操车机，开关在你手里。"
-                     : "免批准关着：改动和危险命令会弹批准窗。")
+                Text("免批准默认开：小慧命令直接执行不弹窗，操作记录全留痕。")
             }
         }
         .navigationTitle("召唤小慧配置")
@@ -342,9 +330,9 @@ struct SummonConfigView: View {
 
 /// 召唤遛狗行（2.0 第 4 条）：小慧牵小狗。
 /// 未召唤：灰、静待左边；连上待命：彩色轻轻浮动；
-/// 操作中：牵狗行内来回跑、到头转身。状态文字在右侧
-/// 明说，不只靠动画/颜色（foundations/motion.md、
-/// color.md 不用颜色单独传达）。减弱动态时停跑。
+/// 操作中：牵狗行内来回跑、到头转身。2.1 老板定
+/// 去掉右侧状态字，状态看彩色/灰色与跑动，无障碍
+/// 标签仍播报状态。减弱动态时停跑。
 struct SummonDogRow: View {
     @ObservedObject var relay: RelayClient
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -353,7 +341,7 @@ struct SummonDogRow: View {
 
     var body: some View {
         GeometryReader { geo in
-            let travel = max(0, geo.size.width - 150)
+            let travel = max(0, geo.size.width - 90)
             HStack(spacing: Space.s) {
                 HStack(spacing: 2) {
                     XiaohuiAvatar(connected: relay.connected, size: 40)
@@ -371,19 +359,6 @@ struct SummonDogRow: View {
                            && !reduceMotion
                            ? (floatPhase ? -3 : 3) : 0)
                 Spacer()
-                VStack(alignment: .trailing, spacing: Space.xs) {
-                    Text("召唤小慧")
-                        .foregroundStyle(relay.connected
-                            ? Color.green : Color.secondary)
-                    Text(statusLabel)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if relay.noApproval {
-                        Text("免批准")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
-                }
             }
             .frame(height: 56)
         }
@@ -391,12 +366,6 @@ struct SummonDogRow: View {
         .onAppear { syncAnimation() }
         .onChange(of: relay.isOperating) { syncAnimation() }
         .onChange(of: relay.connected) { syncAnimation() }
-    }
-
-    private var statusLabel: String {
-        if relay.isOperating { return "操作中…" }
-        if relay.connected { return "已连接" }
-        return relay.wantConnected ? "连接中…" : "未召唤，点我"
     }
 
     private func syncAnimation() {

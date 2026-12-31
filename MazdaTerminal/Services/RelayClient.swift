@@ -23,18 +23,6 @@ final class RelayClient: ObservableObject {
         didSet { isOperating = operatingCount > 0 }
     }
 
-    /// 免批准（2.0 第 2 条，老板定）：召唤配置里拨开后，
-    /// 改动/危险命令不再弹批准窗、直接批准执行；默认关、
-    /// 落盘，操作记录照样全留痕。出处 apple_hig
-    /// references/apple-hig-components.md components/toggles.md
-    /// （二元即时生效用系统开关、整行可点、状态不只靠颜色）。
-    @Published var noApproval: Bool {
-        didSet {
-            UserDefaults.standard.set(noApproval,
-                                      forKey: "relay.noApproval")
-        }
-    }
-
     /// 后台保活开关（2.0 第 1 条）：默认开，召唤连接期间
     /// 静音循环保活；拨关则切后台连接会被系统挂起。
     @Published var keepAliveEnabled: Bool {
@@ -118,7 +106,6 @@ final class RelayClient: ObservableObject {
             ?? ""
         wantConnected = UserDefaults.standard
             .bool(forKey: "relay.wantConnected")
-        noApproval = UserDefaults.standard.bool(forKey: "relay.noApproval")
         keepAliveEnabled = UserDefaults.standard
             .object(forKey: "relay.keepAlive") as? Bool ?? true
         NotificationCenter.default.addObserver(
@@ -347,9 +334,9 @@ final class RelayClient: ObservableObject {
                     expiresAt: expiresAt)
                 guard appState?.approvals.contains(where: { $0.id == replyTo })
                         != true else { break }
-                // 免批准（2.0 第 2 条）：拨开直接批准执行不弹窗，
-                // 记录留痕标明免批准，老板事后可查。
-                if noApproval {
+                // 免批准默认开（2.1 老板定去开关）：命令到达
+                // 直接批准执行不弹窗，记录留痕标明免批准。
+                if true {
                     OperationLog.append(
                         title: command,
                         detail: "免批准直接执行 "

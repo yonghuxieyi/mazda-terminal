@@ -70,7 +70,7 @@ func hapticTick() {
 }
 
 /// 卡通小慧头像图标（1.6 清单 6）：贴纸图裁圆头像，
-/// 连上彩色+绿圈，未连轻微降饱和不要太灰（1.8 老板定）。终端召唤行/控制配置入口共用。
+/// 连上彩色、未连轻微降饱和不要太灰（1.8 老板定）；2.1 老板定去绿圈。终端召唤行/控制配置入口共用。
 struct XiaohuiAvatar: View {
     var connected: Bool
     var size: CGFloat = 36
@@ -82,9 +82,6 @@ struct XiaohuiAvatar: View {
             .clipShape(Circle())
             .saturation(connected ? 1.05 : 0.72)
             .opacity(connected ? 1 : 0.88)
-            .overlay(Circle().stroke(
-                connected ? Color.green : Color.secondary.opacity(0.4),
-                lineWidth: 2))
             .accessibilityHidden(true)
     }
 }

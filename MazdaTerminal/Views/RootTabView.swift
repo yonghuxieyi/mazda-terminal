@@ -63,28 +63,13 @@ struct RootTabView: View {
                 .tag(AppTab.upgrade)
             TerminalView()
                 .tabItem {
-                    // 2.0 第 7 条（老板定）：终端页签图标改小慧
-                    // 头像，名字改「小慧」；选中态绿圈描边+略放大，
-                    // 未选轻灰。出处 apple_hig foundations/
-                    // icons.md（图标表意一致）与 color.md
-                    // （状态不只靠颜色，配描边形状）。未真机验。
-                    Label {
-                        Text(AppTab.terminal.title)
-                    } icon: {
-                        Image("XiaohuiSticker")
-                            .renderingMode(.original)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: selected == .terminal ? 30 : 26,
-                                   height: selected == .terminal ? 30 : 26)
-                            .clipShape(Circle())
-                            .saturation(selected == .terminal ? 1.05 : 0.72)
-                            .overlay(Circle().stroke(
-                                selected == .terminal
-                                    ? Color.green
-                                    : Color.secondary.opacity(0.4),
-                                lineWidth: selected == .terminal ? 2 : 1))
-                    }
+                    // 2.1 老板定：页签只放小慧头像，比其他四
+                    // 图标大一圈（预缩 34pt 图防溢出药丸），
+                    // 无绿框、无名字文字；无障碍名保留「小慧」。
+                    // 出处 apple_hig foundations/icons.md。
+                    // 未真机验。
+                    Label("小慧", image: "XiaohuiTab")
+                        .labelStyle(.iconOnly)
                 }
                 .tag(AppTab.terminal)
         }
