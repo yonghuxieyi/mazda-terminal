@@ -1,0 +1,49 @@
+# 公开仓流水线：push 触发，未签名构建打包 .ipa 为 artifact。
+# 源码可公开；本文件不含任何密码、令牌或个人信息，签名/上架不在此流水线内。
+name: iOS Build (unsigned)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build unsigned (archive)
+        run: |
+          xcodebuild \
+            -project MazdaTerminal.xcodeproj \
+            -scheme MazdaTerminal \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/MazdaTerminal.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            archive
+
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p build/Payload
+          cp -R build/MazdaTerminal.xcarchive/Products/Applications/MazdaTerminal.app build/Payload/
+          cd build && zip -r MazdaTerminal-unsigned.ipa Payload
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MazdaTerminal-unsigned-ipa-${{ matrix.os }}
+          path: build/MazdaTerminal-unsigned.ipa
+          if-no-files-found: error

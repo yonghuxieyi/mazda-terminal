@@ -1,0 +1,51 @@
+# XcodeGen 工程定义。选择理由：
+# - 公开仓只存 project.yml + 源码，不存 .xcodeproj 二进制式工程文件，
+#   diff 可读、冲突少，CI 里 xcodegen generate 一步生成工程。
+# - 本地无 Xcode 时也能靠 YAML 结构检查；真机/CI 生成后编译验证（未验）。
+name: MazdaTerminal
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  MazdaTerminal:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: MazdaTerminal
+    settings:
+      base:
+        # bundle id 占位，待定；公开仓不写任何个人信息
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.mazdaterminal
+        PRODUCT_NAME: MazdaTerminal
+        MARKETING_VERSION: "1.8"
+        CURRENT_PROJECT_VERSION: "13"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+    info:
+      path: MazdaTerminal/Info.plist
+      properties:
+        CFBundleDisplayName: Mazda
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # 全屏启动屏（iOS 14+ UILaunchScreen 字典）：第一版缺启动屏被 iPhone
+        # 按兼容模式上下黑边显示（2026-12-31 真机截图）；补齐后全屏。
+        # 出处：apple_hig references/apple-hig-foundations.md 布局/安全区 R06。
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        # 仅放行车机本地网关 HTTP；
+        # 其余域名仍走默认 ATS。不写任何密码/令牌。
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            192.168.43.1:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: false
+        NSLocalNetworkUsageDescription: 连接车机热点上的控制台，查看状态并控制车机。

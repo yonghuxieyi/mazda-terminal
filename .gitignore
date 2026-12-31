@@ -1,0 +1,14 @@
+# 内部文档与本地产物：只留本地，永不入公开仓
+CAPABILITY.md
+RELAY.md
+COMPLIANCE.md
+README-源码说明.md
+assets-src/
+relay/
+relay-cloudflare/
+*.ipa
+*.zip
+.wrangler/
+node_modules/
+build/
+*.xcodeproj/
