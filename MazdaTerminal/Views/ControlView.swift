@@ -32,7 +32,7 @@ struct ControlView: View {
         var title: String {
             switch self {
             case .restartWireless: return "重启无线双模"
-            case .disableHotspot: return "关闭热点切回有线"
+            case .disableHotspot: return "有线优先自动接管"
             case .safeReboot: return "安全重启车机"
             }
         }
@@ -41,17 +41,23 @@ struct ControlView: View {
             case .restartWireless:
                 return "投屏会短暂断开，无线双模服务重启后自动恢复。确定继续？"
             case .disableHotspot:
-                return "热点关闭后本 APP 与控制台随之断开，CarPlay 切回有线。"
-                     + "恢复无线靠 U 盘根目录放 g5_wireless_on.flag 标记文件再插车机。确定继续？"
+                return "插线时有线自动接管投屏（v1.50 插线策略）。"
+                     + "可在控制台改回无线中插线仅充电。确定继续？"
             case .safeReboot:
                 return "整机重启，热点暂时消失，投屏断开，重启完成后自动恢复。确定继续？"
             }
         }
         var consoleAction: ConsoleAction {
             switch self {
-            case .restartWireless: return .modeWireless
-            case .disableHotspot: return .modeWired
+            case .restartWireless: return .resetWireless
+            case .disableHotspot: return .usbPolicySet
             case .safeReboot: return .reboot
+            }
+        }
+        var consoleParams: [String: String] {
+            switch self {
+            case .disableHotspot: return ["policy": "wired_first"]
+            default: return [:]
             }
         }
     }
@@ -144,7 +150,8 @@ struct ControlView: View {
                     Button(action.title, role: .destructive) {
                         Task {
                             await state.perform {
-                                try await state.api.action(action.consoleAction)
+                                try await state.api.action(action.consoleAction,
+                                                          params: action.consoleParams)
                             }
                             await state.refresh()
                         }
@@ -257,7 +264,7 @@ struct ControlView: View {
         case .androidAuto:
             aaConfirm = true // 标准确认弹窗在控制页根部，取消回弹
         case .wirelessDual:
-            switchMode(mode) { try await state.api.action(.modeWireless) }
+            switchMode(mode) { _ = try await state.api.setLinkPolicy("apple_first") }
         case .carLife:
             switchMode(mode) {
                 _ = try await state.api.switchAndroidLink(toAA: false)
@@ -493,8 +500,8 @@ struct ControlView: View {
             cameraOn = on
             Task {
                 do {
-                    try await state.api.action(on ? .cameraOpen
-                                               : .cameraClose)
+                    throw ConsoleError.server(
+                        "v1.50 控制台已取消摄像头开关")
                     state.isOnline = true
                     state.lastError = nil
                 } catch {

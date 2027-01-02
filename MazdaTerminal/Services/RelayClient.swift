@@ -699,7 +699,7 @@ final class RelayClient: ObservableObject {
             let out: String
             switch mode {
             case "wireless", "wireless_dual":
-                out = try await api.action(.modeWireless)
+                out = try await api.setLinkPolicy("apple_first")
             case "android_aa", "androidauto":
                 out = try await api.switchAndroidLink(toAA: true)
             case "android_carlife", "carlife":
@@ -715,7 +715,7 @@ final class RelayClient: ObservableObject {
 
         case "console.action", "service.restart":
             guard let action = str(params, "action") else {
-                throw ConsoleError.server("须带 action（18 动作之一）")
+                throw ConsoleError.server("须带 action（v1.50 动作之一）")
             }
             guard let risk = RelayCatalog.actionRisk(action) else {
                 throw ConsoleError.server("动作不在白名单：\(action)")
@@ -726,7 +726,8 @@ final class RelayClient: ObservableObject {
             }
             var actionParams = stringDict(params, "params")
             // wifi_save 等参数也可平铺在顶层
-            for key in ["ssid", "pass", "ch", "icon", "dpi", "night"] {
+            for key in ["ssid", "pass", "ch", "icon", "dpi", "night",
+                        "policy", "mac"] {
                 if actionParams[key] == nil, let v = str(params, key) {
                     actionParams[key] = v
                 }
@@ -812,11 +813,11 @@ final class RelayClient: ObservableObject {
                            data: ["output": String(out.prefix(1000))])
 
         case "hotspot.disable", "mode.wired":
-            let out = try await api.action(.modeWired)
-            appState?.isOnline = false
+            let out = try await api.action(
+                .usbPolicySet, params: ["policy": "wired_first"])
             return Outcome(
-                summary: "已关热点切有线，控制台将断开，"
-                    + "恢复靠U盘空文件或车机侧操作",
+                summary: "已设插线策略为有线优先自动接管"
+                    + "（v1.50 无关热点动作）",
                 data: ["output": String(out.prefix(1000))])
 
         case "hotspot.config":
@@ -834,8 +835,8 @@ final class RelayClient: ObservableObject {
                 data: nil)
 
         case "network.reset":
-            let out = try await api.action(.modeWireless)
-            return Outcome(summary: "无线双模已重启",
+            let out = try await api.action(.resetWireless)
+            return Outcome(summary: "无线连接已重置",
                            data: ["output": String(out.prefix(1000))])
 
         case "system.reboot_safe", "console.reboot":

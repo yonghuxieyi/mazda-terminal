@@ -57,28 +57,27 @@ enum OTAPathValidator {
     }
 }
 
-/// 动作白名单。
-/// 注意：android_aa/android_carlife/video_play/video_stop 不在白名单，
-/// 只能经模板命令调用。
+/// 动作白名单（v1.50 控制台，2027-01-02 按控制台页面代码对齐）。
+/// 旧动作 mode_wireless/mode_wired/adb_*/ssh_*/telnet_*/camera_*
+/// 在 v1.50 已取消，发送会返回 400 Unknown action，不再保留。
 enum ConsoleAction: String {
-    case modeWireless = "mode_wireless"
-    case modeWired = "mode_wired"
+    case policySet = "policy_set"
+    case usbPolicySet = "usb_policy_set"
+    case resetWireless = "reset_wireless"
+    case switchDev = "switch_dev"
+    case clearOverride = "clear_override"
     case wifiSave = "wifi_save"
     case carplayCfg = "carplay_cfg"
     case hudOn = "hud_on"
     case hudOff = "hud_off"
     case hudTest = "hud_test"
+    case drivingTouchOn = "driving_touch_on"
+    case drivingTouchOff = "driving_touch_off"
+    case radioMuteOn = "radio_mute_on"
+    case radioMuteOff = "radio_mute_off"
     case popupsSkipOn = "popups_skip_on"
     case popupsSkipOff = "popups_skip_off"
-    case adbOn = "adb_on"
-    case adbOff = "adb_off"
-    case sshOn = "ssh_on"
-    case sshOff = "ssh_off"
-    case telnetOn = "telnet_on"
-    case telnetOff = "telnet_off"
     case reboot = "reboot"
-    case cameraOpen = "camera_open"
-    case cameraClose = "camera_close"
 }
 
 /// 日志源 7 项。
@@ -333,17 +332,17 @@ struct ConsoleAPI {
         return text
     }
 
-    /// 全部 18 个动作名（1.9 直操桥校验用，与 ConsoleAction 一一对应）。
+    /// 全部 17 个动作名（v1.50，与 ConsoleAction 一一对应）。
     static let allActionNames: [String] = [
-        "mode_wireless", "mode_wired", "wifi_save", "carplay_cfg",
+        "policy_set", "usb_policy_set", "reset_wireless",
+        "switch_dev", "clear_override", "wifi_save", "carplay_cfg",
         "hud_on", "hud_off", "hud_test",
-        "popups_skip_on", "popups_skip_off",
-        "adb_on", "adb_off", "ssh_on", "ssh_off",
-        "telnet_on", "telnet_off", "reboot",
-        "camera_open", "camera_close",
+        "driving_touch_on", "driving_touch_off",
+        "radio_mute_on", "radio_mute_off",
+        "popups_skip_on", "popups_skip_off", "reboot",
     ]
 
-    /// 按动作名执行（1.9 直操桥）：只认 18 动作白名单，
+    /// 按动作名执行（1.9 直操桥）：只认 v1.50 动作白名单，
     /// 白名单外直接拒绝，不拼任意动作名上车。
     @discardableResult
     func actionRaw(_ name: String,
@@ -366,9 +365,10 @@ struct ConsoleAPI {
         switch key {
         case "hud": pair = (.hudOn, .hudOff)
         case "popup-block": pair = (.popupsSkipOn, .popupsSkipOff)
-        case "adb": pair = (.adbOn, .adbOff)
-        case "ssh": pair = (.sshOn, .sshOff)
-        case "telnet": pair = (.telnetOn, .telnetOff)
+        case "driving-touch": pair = (.drivingTouchOn, .drivingTouchOff)
+        case "radio-mute": pair = (.radioMuteOn, .radioMuteOff)
+        case "adb", "ssh", "telnet":
+            throw ConsoleError.server("v1.50 控制台已取消 \(key) 开关")
         default: throw ConsoleError.server("未知开关 \(key)")
         }
         try await action(enabled ? pair.0 : pair.1)
@@ -420,10 +420,18 @@ struct ConsoleAPI {
         return .unknown
     }
 
-    /// Android Auto / CarLife 切换：经车机侧脚本（未实测）
+    /// 互联策略切换（v1.50 policy_set）：
+    /// apple_only/android_only/apple_first/android_first。
+    /// Android Auto 在 v1.50 无对应策略，明确报错不冒充。
+    func setLinkPolicy(_ policy: String) async throws -> String {
+        try await action(.policySet, params: ["policy": policy])
+    }
+
     func switchAndroidLink(toAA: Bool) async throws -> String {
-        try await exec("/svp/etc/wireless/g5_ext_ctl.sh "
-                       + (toAA ? "android_aa" : "android_carlife"))
+        if toAA {
+            throw ConsoleError.server("v1.50 控制台无 Android Auto 策略")
+        }
+        return try await setLinkPolicy("android_only")
     }
 
     /// 视频播放：经车机侧脚本（未实测）。

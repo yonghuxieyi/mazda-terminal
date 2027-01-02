@@ -48,8 +48,7 @@ enum RelayCatalog {
     /// 18 动作里属危险级的：关热点切有线、改热点、重启、
     /// 开无线调试/SSH/Telnet 远程通道。其余为改动级。
     static let dangerousActions: Set<String> = [
-        "mode_wired", "wifi_save", "reboot",
-        "adb_on", "ssh_on", "telnet_on",
+        "wifi_save", "reboot", "reset_wireless",
     ]
 
     static func actionRisk(_ action: String) -> RelayRisk? {
